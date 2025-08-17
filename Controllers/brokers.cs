@@ -2,7 +2,7 @@
 using Apartments.Core.Entitise;
 using Apartments.Core.Services;
 using Apartments.Data;
-using Apartments.Entitise;
+using Apartments.Core.Entitise;
 using Apartments.Models;
 using Apartmrnts.Service;
 using AutoMapper;
@@ -16,78 +16,117 @@ namespace Apartments.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "manager")]
+    //[Authorize(Roles = "manager")]
     public class brokers : ControllerBase
     {
         private readonly IBrokerService _brokerService;
         private readonly IMapper _Mapper;
         private readonly IUsersService _usersService;
+        private readonly IPatientService _petientService;
+        private readonly IEmailService _emailService;
+        private readonly IPatientService _patientService;
 
-        public brokers(IBrokerService brokerService,IMapper map, IUsersService usersService)
+
+
+
+
+        public brokers(IBrokerService brokerService, IMapper map, IUsersService usersService, IEmailService emailService, IPatientService patientService)
         {
             _brokerService = brokerService;
             _Mapper = map;
             _usersService = usersService;
-
+            _emailService = emailService;
+            _patientService = patientService;
         }
+
         // GET: api/<brokers>
         [HttpGet]
         [AllowAnonymous]
-        public async Task <ActionResult> Get()
+        [Authorize(Roles = "manager")]
+        public async Task<ActionResult> Get()
         {
             var brokerList = await _brokerService.GetAll();
             var brokers = _Mapper.Map<IEnumerable<BrokerDto>>(brokerList);
             return Ok(brokers);
         }
-
-        // GET api/<brokers>/5
         [HttpGet("{id}")]
         [AllowAnonymous]
-        public async Task <ActionResult> GetById(int id)
+        [Authorize(Roles = "manager")]
+        public async Task<ActionResult<BrokerDto>> GetById(int id)
         {
             var bro = await _brokerService.GetById(id);
-            if (bro != null)
+            if (bro == null)
             {
-                return Ok(bro);  
+                return NotFound();
             }
-            return NotFound();  
+
+            var brokerDto = _Mapper.Map<BrokerDto>(bro);
+            return Ok(brokerDto);
         }
 
         // POST api/<brokers>
         [HttpPost]
-        public async Task <ActionResult> Post([FromBody] BrokerPostModel b)
+        [Authorize(Roles = "manager")]
+        public async Task<ActionResult> Post([FromBody] BrokerPostModel b)
         {
-            var user = new  Users { UserName = b.UserName, Password = b.Password, Role = eRole.manager };
+            var user = new Users { UserName = b.UserName, Password = b.Password, Role = eRole.manager };
             var User = await _usersService.AddUserAsync(user);
             var newbroker = _Mapper.Map<Broker>(b);
             newbroker.user = User;
             newbroker.UserId = User.Id;
             var broker = await _brokerService.GetById(newbroker.Id);
-               if (broker != null)
-               {
-                   return Conflict();
-               }
+            if (broker != null)
+            {
+                return Conflict();
+            }
             await _brokerService.Add(newbroker);
             return Ok();
 
         }
 
 
-        // PUT api/<brokers>/5
+        //[HttpPut("{id}")]
+        //public async Task<ActionResult> Put(int id, [FromBody] BrokerUpdateDto b)
+        //{
+        //    var brokerToUpdate = _Mapper.Map<Broker>(b);
+        //    var result = await _brokerService.Put(id, brokerToUpdate);
+
+        //    if (result != null)
+        //    {
+        //        return Ok();
+        //    }
+
+        //    return NotFound();
+        //}
         [HttpPut("{id}")]
-        public async Task <ActionResult> Put(int id, [FromBody] BrokerPostModel b)
+        [Authorize(Roles = "manager")]
+        public async Task<ActionResult> Put(int id, [FromBody] BrokerUpdateDto b)
         {
-            var bro = await _brokerService.Put(id, _Mapper.Map<Broker>(b));
-            if (bro != null)
-            {
+            // 1. קבלת המתווך הקיים
+            var existingBroker = await _brokerService.GetById(id);
+            if (existingBroker == null)
+                return NotFound();
+
+            // 2. עדכון שדות ידני - ללא מיפוי אוטומטי כדי לא למחוק שדות רגישים
+            existingBroker.Name = b.Name;
+            existingBroker.Phone_number = b.Phone_number;
+            existingBroker.Email = b.Email;
+            existingBroker.Adress = b.Adress;
+
+            // 3. שמירת השינויים
+            var result = await _brokerService.Put(id, existingBroker);
+
+            if (result != null)
                 return Ok();
-            }
-            return NotFound();
+
+            return StatusCode(500, "Failed to update broker");
         }
+
 
         // DELETE api/<brokers>/5
         [HttpDelete("{id}")]
-        public async Task <ActionResult> Delete(int id)
+        [Authorize(Roles = "manager")]
+        public async Task<ActionResult> Delete(int id)
         {
             var bro = await _brokerService.Remove(id);
             if (bro != null)
@@ -95,6 +134,34 @@ namespace Apartments.Controllers
                 return Ok();
             }
             return NotFound();
-        }  
+        }
+
+        [Authorize]
+        [HttpPost("assign-client")]
+        public async Task<IActionResult> AssignClientToBroker([FromBody] AssignClientDto dto)
+        {
+            await _patientService.AssignToBroker(dto.ClientId, dto.BrokerId);
+
+            var broker = await _brokerService.GetById(dto.BrokerId);
+            if (broker == null || string.IsNullOrEmpty(broker.Email))
+                return BadRequest("לא ניתן לשלוח מייל - כתובת המייל של המתווך חסרה.");
+
+            var subject = "לקוח חדש הוקצה לך";
+            var body = $"שלום {broker.Name},\n\nלקוח חדש (ID: {dto.ClientId}) שויך אליך דרך המערכת.\n\nבהצלחה!";
+
+            try
+            {
+                await _emailService.SendEmailAsync(broker.Email, subject, body);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"שגיאה בשליחת מייל: {ex.Message}");
+            }
+
+            return Ok();
+        }
+
+
+
     }
 }

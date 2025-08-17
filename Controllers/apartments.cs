@@ -1,7 +1,7 @@
 ﻿
 using Apartments.Core.DTOs;
 using Apartments.Core.Services;
-using Apartments.Entitise;
+using Apartments.Core.Entitise;
 using Apartments.Models;
 using Apartmrnts.Service;
 using AutoMapper;
@@ -54,8 +54,10 @@ namespace Apartments.Controllers
         [Authorize]
         public async Task<ActionResult> Post([FromBody] ApartmentPostModel a)
         {
+            Console.WriteLine($"New Apartment: {a.City}, {a.NumRooms}, {a.Type}");
+
             var newApartment = _mapper.Map<apartment>(a);
-             _apartmentService.Add(newApartment);
+            await _apartmentService.Add(newApartment);
 
             return Ok();
 

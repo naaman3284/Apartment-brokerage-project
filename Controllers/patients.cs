@@ -2,7 +2,7 @@
 using Apartments.Core.Entitise;
 using Apartments.Core.Services;
 using Apartments.Data;
-using Apartments.Entitise;
+using Apartments.Core.Entitise;
 using Apartments.Models;
 using Apartmrnts.Service;
 using AutoMapper;
@@ -62,9 +62,9 @@ namespace Apartments.Controllers
         {
             var newPatient = _mapper.Map<patient>(p);
 
-            if(await _usersService.GetByName(p.Name, p.Password) == null) { 
-                var user1 = new Users { Password = p.Password, UserName = p.Name, Role = Users.eRole.patient };
-                newPatient.user = user1;
+            if(await _usersService.GetByName(p.Name, p.Password) == null) {
+                var user1 = new Users { Password = p.Password, UserName = p.Name, Role = eRole.patient }; // **תיקון כאן**
+                newPatient.User = user1;
                 newPatient.UserId = user1.Id;
                 await _usersService.AddUserAsync(user1);
 
@@ -73,7 +73,7 @@ namespace Apartments.Controllers
             else
             {
                 var user2 = await _usersService.GetByName(p.Name, p.Password);
-                newPatient.user = user2;
+                newPatient.User = user2;
                 newPatient.UserId = user2.Id;
             }
             await _patientService.Add(newPatient);
@@ -81,17 +81,16 @@ namespace Apartments.Controllers
         }
 
         [HttpPut("{id}")]
-        public async Task <ActionResult> Put(int id, [FromBody] PatientPostModel p)
+        public async Task<ActionResult> Put(int id, [FromBody] PatientDto p)
         {
-
             var pat = await _patientService.Put(id, _mapper.Map<patient>(p));
             if (pat != null)
             {
                 return Ok(pat);
-
             }
             return NotFound();
         }
+
 
         // DELETE api/<patients>/5
         [HttpDelete("{id}")]

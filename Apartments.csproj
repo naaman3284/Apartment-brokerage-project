@@ -18,7 +18,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Apartmrnts.Service\Apartmrnts.Service.csproj" />
+    <ProjectReference Include="..\Apartments.Core\Apartments.Core.csproj" />
+    <ProjectReference Include="..\Apartments.Data\Apartments.Data.csproj" />
+    <ProjectReference Include="..\Apartmrnts.Service\Apartments.Service.csproj" />
   </ItemGroup>
 
 </Project>
